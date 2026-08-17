@@ -1,0 +1,89 @@
+spring:
+
+  config:
+    activate:
+      on-profile: dev
+
+  cloud:
+
+    gateway:
+
+      httpclient:
+
+        connect-timeout: 5000
+
+        response-timeout: 30s
+
+# ==============================================
+# Local Services
+# ==============================================
+
+DOCUMENT_SERVICE_URL: http://localhost:8081
+
+RAG_SERVICE_URL: http://localhost:8082
+
+OCR_SERVICE_URL: http://localhost:8000
+
+EMBEDDING_SERVICE_URL: http://localhost:8001
+
+LLM_SERVICE_URL: http://localhost:8002
+
+# ==============================================
+# Redis
+# ==============================================
+
+REDIS_HOST: localhost
+
+REDIS_PORT: 6379
+
+REDIS_PASSWORD:
+
+# ==============================================
+# JWT
+# ==============================================
+
+JWT_ISSUER: http://localhost:8080
+
+JWT_SECRET: dev-secret-key-change-before-production
+
+# ==============================================
+# Frontend
+# ==============================================
+
+FRONTEND_URL: http://localhost:3000
+
+# ==============================================
+# Rate Limiting
+# ==============================================
+
+RATE_LIMIT_ENABLED: true
+
+RATE_LIMIT_REPLENISH_RATE: 100
+
+RATE_LIMIT_BURST_CAPACITY: 200
+
+RATE_LIMIT_REQUESTED_TOKENS: 1
+
+# ==============================================
+# Logging
+# ==============================================
+
+LOG_LEVEL_ROOT: INFO
+
+LOG_LEVEL_GATEWAY: DEBUG
+
+LOG_LEVEL_GATEWAY_FRAMEWORK: INFO
+
+LOG_LEVEL_SECURITY: INFO
+
+# ==============================================
+# Actuator
+# ==============================================
+
+ACTUATOR_HEALTH_DETAILS: always
+
+# ==============================================
+# Server
+# ==============================================
+
+SERVER_PORT: 8080

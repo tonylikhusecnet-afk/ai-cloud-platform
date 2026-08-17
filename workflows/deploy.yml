@@ -1,0 +1,408 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deployment environment"
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+
+      image_tag:
+        description: "Docker image tag. Leave empty to use Git SHA."
+        required: false
+        type: string
+
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+  EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME }}
+
+jobs:
+
+  # =============================================================
+  # Determine Deployment Environment
+  # =============================================================
+  prepare:
+    name: Prepare Deployment
+    runs-on: ubuntu-latest
+
+    outputs:
+      environment: ${{ steps.environment.outputs.environment }}
+      image_tag: ${{ steps.image.outputs.image_tag }}
+
+    steps:
+      - name: Determine environment
+        id: environment
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "environment=${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "environment=production" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Determine image tag
+        id: image
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.image_tag }}" ]; then
+            echo "image_tag=${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "image_tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          fi
+
+  # =============================================================
+  # Build and Push Docker Images
+  # =============================================================
+  build-and-push:
+    name: Build and Push Docker Images
+    runs-on: ubuntu-latest
+    needs: prepare
+
+    environment:
+      name: ${{ needs.prepare.outputs.environment }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api-gateway
+            path: services/api-gateway
+
+          - service: auth-service
+            path: services/auth-service
+
+          - service: document-service
+            path: services/document-service
+
+          - service: rag-service
+            path: services/rag-service
+
+          - service: ocr-service
+            path: ai-services/ocr-service
+
+          - service: embedding-service
+            path: ai-services/embedding-service
+
+    steps:
+
+      # ---------------------------------------------------------
+      # Checkout
+      # ---------------------------------------------------------
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      # ---------------------------------------------------------
+      # Configure AWS
+      # ---------------------------------------------------------
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+
+      # ---------------------------------------------------------
+      # Login to Amazon ECR
+      # ---------------------------------------------------------
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # ---------------------------------------------------------
+      # Build Docker image
+      # ---------------------------------------------------------
+      - name: Build Docker image
+        run: |
+          docker build \
+            --tag $ECR_REGISTRY/${{ matrix.service }}:${{ needs.prepare.outputs.image_tag }} \
+            --tag $ECR_REGISTRY/${{ matrix.service }}:latest \
+            ${{ matrix.path }}
+
+      # ---------------------------------------------------------
+      # Push image
+      # ---------------------------------------------------------
+      - name: Push Docker image
+        run: |
+          docker push \
+            $ECR_REGISTRY/${{ matrix.service }}:${{ needs.prepare.outputs.image_tag }}
+
+          if [ "${{ needs.prepare.outputs.environment }}" = "staging" ]; then
+            docker push \
+              $ECR_REGISTRY/${{ matrix.service }}:latest
+          fi
+
+          if [ "${{ needs.prepare.outputs.environment }}" = "production" ]; then
+            docker push \
+              $ECR_REGISTRY/${{ matrix.service }}:latest
+          fi
+
+  # =============================================================
+  # Deploy to Kubernetes
+  # =============================================================
+  deploy:
+    name: Deploy to EKS
+    runs-on: ubuntu-latest
+    needs:
+      - prepare
+      - build-and-push
+
+    environment:
+      name: ${{ needs.prepare.outputs.environment }}
+
+    steps:
+
+      # ---------------------------------------------------------
+      # Checkout
+      # ---------------------------------------------------------
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      # ---------------------------------------------------------
+      # Configure AWS
+      # ---------------------------------------------------------
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+
+      # ---------------------------------------------------------
+      # Configure kubectl
+      # ---------------------------------------------------------
+      - name: Configure Kubernetes
+        run: |
+          aws eks update-kubeconfig \
+            --region "$AWS_REGION" \
+            --name "$EKS_CLUSTER_NAME"
+
+      # ---------------------------------------------------------
+      # Verify cluster connection
+      # ---------------------------------------------------------
+      - name: Verify Kubernetes connection
+        run: |
+          kubectl cluster-info
+          kubectl get nodes
+
+      # ---------------------------------------------------------
+      # Create namespace if required
+      # ---------------------------------------------------------
+      - name: Ensure namespace exists
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/namespace.yaml
+
+      # ---------------------------------------------------------
+      # Apply ConfigMaps
+      # ---------------------------------------------------------
+      - name: Apply ConfigMap
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/configmap.yaml \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      # ---------------------------------------------------------
+      # Deploy API Gateway
+      # ---------------------------------------------------------
+      - name: Deploy API Gateway
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/api-gateway.yaml \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+          kubectl set image deployment/api-gateway \
+            api-gateway=$ECR_REGISTRY/api-gateway:${{ needs.prepare.outputs.image_tag }} \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      # ---------------------------------------------------------
+      # Deploy Auth Service
+      # ---------------------------------------------------------
+      - name: Deploy Auth Service
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/auth-service.yaml \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+          kubectl set image deployment/auth-service \
+            auth-service=$ECR_REGISTRY/auth-service:${{ needs.prepare.outputs.image_tag }} \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      # ---------------------------------------------------------
+      # Deploy Document Service
+      # ---------------------------------------------------------
+      - name: Deploy Document Service
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/document-service.yaml \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+          kubectl set image deployment/document-service \
+            document-service=$ECR_REGISTRY/document-service:${{ needs.prepare.outputs.image_tag }} \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      # ---------------------------------------------------------
+      # Deploy RAG Service
+      # ---------------------------------------------------------
+      - name: Deploy RAG Service
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/rag-service.yaml \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+          kubectl set image deployment/rag-service \
+            rag-service=$ECR_REGISTRY/rag-service:${{ needs.prepare.outputs.image_tag }} \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      # ---------------------------------------------------------
+      # Deploy OCR Service
+      # ---------------------------------------------------------
+      - name: Deploy OCR Service
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/ocr-service.yaml \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+          kubectl set image deployment/ocr-service \
+            ocr-service=$ECR_REGISTRY/ocr-service:${{ needs.prepare.outputs.image_tag }} \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      # ---------------------------------------------------------
+      # Deploy Embedding Service
+      # ---------------------------------------------------------
+      - name: Deploy Embedding Service
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/embedding-service.yaml \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+          kubectl set image deployment/embedding-service \
+            embedding-service=$ECR_REGISTRY/embedding-service:${{ needs.prepare.outputs.image_tag }} \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      # ---------------------------------------------------------
+      # Apply Ingress
+      # ---------------------------------------------------------
+      - name: Apply Ingress
+        run: |
+          kubectl apply \
+            -f infrastructure/kubernetes/ingress.yaml \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      # ---------------------------------------------------------
+      # Wait for deployments
+      # ---------------------------------------------------------
+      - name: Wait for API Gateway
+        run: |
+          kubectl rollout status \
+            deployment/api-gateway \
+            -n ai-platform-${{ needs.prepare.outputs.environment }} \
+            --timeout=300s
+
+      - name: Wait for Auth Service
+        run: |
+          kubectl rollout status \
+            deployment/auth-service \
+            -n ai-platform-${{ needs.prepare.outputs.environment }} \
+            --timeout=300s
+
+      - name: Wait for Document Service
+        run: |
+          kubectl rollout status \
+            deployment/document-service \
+            -n ai-platform-${{ needs.prepare.outputs.environment }} \
+            --timeout=300s
+
+      - name: Wait for RAG Service
+        run: |
+          kubectl rollout status \
+            deployment/rag-service \
+            -n ai-platform-${{ needs.prepare.outputs.environment }} \
+            --timeout=300s
+
+      - name: Wait for OCR Service
+        run: |
+          kubectl rollout status \
+            deployment/ocr-service \
+            -n ai-platform-${{ needs.prepare.outputs.environment }} \
+            --timeout=300s
+
+      - name: Wait for Embedding Service
+        run: |
+          kubectl rollout status \
+            deployment/embedding-service \
+            -n ai-platform-${{ needs.prepare.outputs.environment }} \
+            --timeout=300s
+
+      # ---------------------------------------------------------
+      # Verify deployment
+      # ---------------------------------------------------------
+      - name: Verify Pods
+        run: |
+          kubectl get pods \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      - name: Verify Services
+        run: |
+          kubectl get services \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+      - name: Verify Ingress
+        run: |
+          kubectl get ingress \
+            -n ai-platform-${{ needs.prepare.outputs.environment }}
+
+  # =============================================================
+  # Smoke Test
+  # =============================================================
+  smoke-test:
+    name: Production Smoke Test
+    runs-on: ubuntu-latest
+    needs:
+      - prepare
+      - deploy
+
+    environment:
+      name: ${{ needs.prepare.outputs.environment }}
+
+    steps:
+
+      - name: Wait for application
+        run: |
+          sleep 30
+
+      - name: Health check
+        env:
+          APPLICATION_URL: ${{ vars.APPLICATION_URL }}
+        run: |
+          if [ -z "$APPLICATION_URL" ]; then
+            echo "APPLICATION_URL is not configured."
+            exit 1
+          fi
+
+          echo "Testing:"
+          echo "$APPLICATION_URL/actuator/health"
+
+          curl \
+            --fail \
+            --silent \
+            --show-error \
+            --max-time 30 \
+            "$APPLICATION_URL/actuator/health"
+
+      - name: Deployment completed
+        run: |
+          echo "========================================"
+          echo "Deployment successful"
+          echo "Environment: ${{ needs.prepare.outputs.environment }}"
+          echo "Image Tag: ${{ needs.prepare.outputs.image_tag }}"
+          echo "========================================"

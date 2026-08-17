@@ -1,0 +1,264 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+
+  main:
+    web-application-type: reactive
+
+  cloud:
+    gateway:
+
+      # Disable automatic route discovery.
+      discovery:
+        locator:
+          enabled: false
+
+      # Default filters applied to gateway routes.
+      default-filters:
+
+        # Add gateway identifier.
+        - AddRequestHeader=X-Gateway, api-gateway
+
+        # Remove sensitive response headers.
+        - RemoveResponseHeader=Server
+
+        # Preserve original host information.
+        - PreserveHostHeader
+
+      # Gateway route definitions.
+      routes:
+
+        # ==========================================
+        # Document Service
+        # ==========================================
+
+        - id: document-service
+
+          uri: ${DOCUMENT_SERVICE_URL:http://localhost:8081}
+
+          predicates:
+            - Path=/api/documents/**
+
+          filters:
+            - StripPrefix=2
+
+        # ==========================================
+        # RAG Service
+        # ==========================================
+
+        - id: rag-service
+
+          uri: ${RAG_SERVICE_URL:http://localhost:8082}
+
+          predicates:
+            - Path=/api/rag/**
+
+          filters:
+            - StripPrefix=2
+
+        # ==========================================
+        # OCR AI Service
+        # ==========================================
+
+        - id: ocr-service
+
+          uri: ${OCR_SERVICE_URL:http://localhost:8000}
+
+          predicates:
+            - Path=/api/ocr/**
+
+          filters:
+            - StripPrefix=2
+
+        # ==========================================
+        # Embedding AI Service
+        # ==========================================
+
+        - id: embedding-service
+
+          uri: ${EMBEDDING_SERVICE_URL:http://localhost:8000}
+
+          predicates:
+            - Path=/api/embeddings/**
+
+          filters:
+            - StripPrefix=2
+
+        # ==========================================
+        # LLM AI Service
+        # ==========================================
+
+        - id: llm-service
+
+          uri: ${LLM_SERVICE_URL:http://localhost:8000}
+
+          predicates:
+            - Path=/api/llm/**
+
+          filters:
+            - StripPrefix=2
+
+  # ==========================================
+  # Redis
+  # ==========================================
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:2000ms}
+
+# ==============================================
+# JWT
+# ==============================================
+
+jwt:
+  issuer: ${JWT_ISSUER:http://localhost:8080}
+  secret: ${JWT_SECRET:change-this-development-secret-key}
+
+# ==============================================
+# CORS
+# ==============================================
+
+cors:
+  allowed-origins:
+    - ${FRONTEND_URL:http://localhost:3000}
+
+  allowed-methods:
+    - GET
+    - POST
+    - PUT
+    - PATCH
+    - DELETE
+    - OPTIONS
+
+  allowed-headers:
+    - "*"
+
+  exposed-headers:
+    - Authorization
+    - X-Request-ID
+    - X-Response-Time
+
+  allow-credentials: true
+
+  max-age: 3600
+
+# ==============================================
+# Rate Limiting
+# ==============================================
+
+rate-limit:
+  enabled: ${RATE_LIMIT_ENABLED:true}
+
+  replenish-rate: ${RATE_LIMIT_REPLENISH_RATE:100}
+
+  burst-capacity: ${RATE_LIMIT_BURST_CAPACITY:200}
+
+  requested-tokens: ${RATE_LIMIT_REQUESTED_TOKENS:1}
+
+# ==============================================
+# Actuator
+# ==============================================
+
+management:
+
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+          - metrics
+          - prometheus
+          - gateway
+
+  endpoint:
+
+    health:
+      show-details: ${ACTUATOR_HEALTH_DETAILS:when_authorized}
+
+    gateway:
+      access: read-only
+
+  health:
+    redis:
+      enabled: true
+
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+# ==============================================
+# OpenAPI
+# ==============================================
+
+springdoc:
+
+  api-docs:
+    path: /v3/api-docs
+
+  swagger-ui:
+    path: /swagger-ui.html
+
+    operations-sorter: method
+
+    tags-sorter: alpha
+
+  show-actuator: false
+
+# ==============================================
+# Logging
+# ==============================================
+
+logging:
+
+  level:
+
+    root: ${LOG_LEVEL_ROOT:INFO}
+
+    com.company.aicloud.gateway:
+      ${LOG_LEVEL_GATEWAY:INFO}
+
+    org.springframework.cloud.gateway:
+      ${LOG_LEVEL_GATEWAY_FRAMEWORK:INFO}
+
+    org.springframework.security:
+      ${LOG_LEVEL_SECURITY:INFO}
+
+  pattern:
+    console: >
+      %d{yyyy-MM-dd HH:mm:ss.SSS}
+      [%thread]
+      %-5level
+      %logger{36}
+      -
+      %msg%n
+
+# ==============================================
+# Application Information
+# ==============================================
+
+info:
+
+  app:
+    name: AI Cloud Platform API Gateway
+    description: Enterprise AI Cloud API Gateway
+    version: 1.0.0
+
+  technology:
+    framework: Spring Boot
+    gateway: Spring Cloud Gateway
+    java: 21

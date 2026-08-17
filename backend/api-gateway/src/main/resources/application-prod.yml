@@ -1,0 +1,208 @@
+spring:
+
+  config:
+    activate:
+      on-profile: prod
+
+  cloud:
+
+    gateway:
+
+      httpclient:
+
+        connect-timeout: ${GATEWAY_CONNECT_TIMEOUT:5000}
+
+        response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:30s}
+
+      # Production routes can be supplied through
+      # environment variables.
+
+      routes:
+
+        - id: document-service
+
+          uri: ${DOCUMENT_SERVICE_URL}
+
+          predicates:
+            - Path=/api/documents/**
+
+          filters:
+            - StripPrefix=2
+
+        - id: rag-service
+
+          uri: ${RAG_SERVICE_URL}
+
+          predicates:
+            - Path=/api/rag/**
+
+          filters:
+            - StripPrefix=2
+
+        - id: ocr-service
+
+          uri: ${OCR_SERVICE_URL}
+
+          predicates:
+            - Path=/api/ocr/**
+
+          filters:
+            - StripPrefix=2
+
+        - id: embedding-service
+
+          uri: ${EMBEDDING_SERVICE_URL}
+
+          predicates:
+            - Path=/api/embeddings/**
+
+          filters:
+            - StripPrefix=2
+
+        - id: llm-service
+
+          uri: ${LLM_SERVICE_URL}
+
+          predicates:
+            - Path=/api/llm/**
+
+          filters:
+            - StripPrefix=2
+
+# ==============================================
+# Redis Production
+# ==============================================
+
+REDIS_HOST: ${REDIS_HOST}
+
+REDIS_PORT: ${REDIS_PORT:6379}
+
+REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+REDIS_TIMEOUT: ${REDIS_TIMEOUT:2000ms}
+
+# ==============================================
+# JWT Production
+# ==============================================
+
+JWT_ISSUER: ${JWT_ISSUER}
+
+JWT_SECRET: ${JWT_SECRET}
+
+# ==============================================
+# CORS Production
+# ==============================================
+
+FRONTEND_URL: ${FRONTEND_URL}
+
+# ==============================================
+# Rate Limiting
+# ==============================================
+
+RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:true}
+
+RATE_LIMIT_REPLENISH_RATE: ${RATE_LIMIT_REPLENISH_RATE:100}
+
+RATE_LIMIT_BURST_CAPACITY: ${RATE_LIMIT_BURST_CAPACITY:200}
+
+RATE_LIMIT_REQUESTED_TOKENS: ${RATE_LIMIT_REQUESTED_TOKENS:1}
+
+# ==============================================
+# Logging
+# ==============================================
+
+LOG_LEVEL_ROOT: ${LOG_LEVEL_ROOT:INFO}
+
+LOG_LEVEL_GATEWAY: ${LOG_LEVEL_GATEWAY:INFO}
+
+LOG_LEVEL_GATEWAY_FRAMEWORK: ${LOG_LEVEL_GATEWAY_FRAMEWORK:WARN}
+
+LOG_LEVEL_SECURITY: ${LOG_LEVEL_SECURITY:WARN}
+
+# ==============================================
+# Actuator
+# ==============================================
+
+ACTUATOR_HEALTH_DETAILS: never
+
+# ==============================================
+# Server
+# ==============================================
+
+SERVER_PORT: ${SERVER_PORT:8080}
+
+# ==============================================
+# Production Security
+# ==============================================
+
+server:
+
+  forward-headers-strategy: framework
+
+  shutdown: graceful
+
+spring:
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+# ==============================================
+# Production Management
+# ==============================================
+
+management:
+
+  endpoints:
+
+    web:
+
+      exposure:
+
+        include:
+          - health
+          - info
+          - metrics
+          - prometheus
+
+  endpoint:
+
+    health:
+
+      show-details: never
+
+  metrics:
+
+    tags:
+
+      application: api-gateway
+
+  prometheus:
+
+    metrics:
+
+      export:
+
+        enabled: true
+
+# ==============================================
+# Production Logging
+# ==============================================
+
+logging:
+
+  level:
+
+    root: ${LOG_LEVEL_ROOT:INFO}
+
+    com.company.aicloud.gateway:
+      ${LOG_LEVEL_GATEWAY:INFO}
+
+    org.springframework.cloud.gateway:
+      ${LOG_LEVEL_GATEWAY_FRAMEWORK:WARN}
+
+    org.springframework.security:
+      ${LOG_LEVEL_SECURITY:WARN}
+
+  file:
+
+    name: ${LOG_FILE:/var/log/aicloud/api-gateway.log}

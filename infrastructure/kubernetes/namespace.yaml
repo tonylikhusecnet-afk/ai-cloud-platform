@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+
+metadata:
+  name: ai-platform
+
+  labels:
+    app.kubernetes.io/part-of: ai-cloud-platform
+    app.kubernetes.io/managed-by: kubernetes
+    environment: dev

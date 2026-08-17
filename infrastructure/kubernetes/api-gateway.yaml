@@ -1,0 +1,123 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: api-gateway
+  namespace: ai-platform
+
+  labels:
+    app: api-gateway
+
+spec:
+
+  replicas: 2
+
+  strategy:
+
+    type: RollingUpdate
+
+    rollingUpdate:
+
+      maxUnavailable: 0
+
+      maxSurge: 1
+
+  selector:
+    matchLabels:
+      app: api-gateway
+
+  template:
+
+    metadata:
+      labels:
+        app: api-gateway
+
+    spec:
+
+      containers:
+
+        - name: api-gateway
+
+          image: ai-cloud-platform/api-gateway:latest
+
+          imagePullPolicy: IfNotPresent
+
+          ports:
+
+            - name: http
+
+              containerPort: 8080
+
+          envFrom:
+
+            - configMapRef:
+                name: ai-platform-config
+
+            - secretRef:
+                name: ai-platform-secret
+
+          readinessProbe:
+
+            httpGet:
+
+              path: /actuator/health/readiness
+
+              port: 8080
+
+            initialDelaySeconds: 30
+
+            periodSeconds: 10
+
+            timeoutSeconds: 5
+
+            failureThreshold: 5
+
+          livenessProbe:
+
+            httpGet:
+
+              path: /actuator/health/liveness
+
+              port: 8080
+
+            initialDelaySeconds: 60
+
+            periodSeconds: 20
+
+            timeoutSeconds: 5
+
+            failureThreshold: 5
+
+          resources:
+
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+
+---
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: api-gateway
+  namespace: ai-platform
+
+spec:
+
+  type: ClusterIP
+
+  selector:
+    app: api-gateway
+
+  ports:
+
+    - name: http
+
+      port: 8080
+
+      targetPort: 8080

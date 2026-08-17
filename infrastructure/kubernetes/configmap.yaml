@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: ai-platform-config
+  namespace: ai-platform
+
+  labels:
+    app.kubernetes.io/part-of: ai-cloud-platform
+
+data:
+
+  # ============================================================
+  # Spring Boot
+  # ============================================================
+
+  SPRING_PROFILES_ACTIVE: "dev"
+
+  SERVER_PORT: "8080"
+
+  # ============================================================
+  # PostgreSQL
+  # ============================================================
+
+  DB_HOST: "postgres"
+
+  DB_PORT: "5432"
+
+  DB_NAME: "ai_platform"
+
+  DB_SCHEMA: "public"
+
+  # ============================================================
+  # Redis
+  # ============================================================
+
+  REDIS_HOST: "redis"
+
+  REDIS_PORT: "6379"
+
+  # ============================================================
+  # Kafka
+  # ============================================================
+
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+
+  KAFKA_GROUP_DOCUMENT: "document-service"
+
+  KAFKA_GROUP_RAG: "rag-service"
+
+  # ============================================================
+  # Internal Services
+  # ============================================================
+
+  DOCUMENT_SERVICE_URL: "http://document-service:8080"
+
+  RAG_SERVICE_URL: "http://rag-service:8080"
+
+  OCR_SERVICE_URL: "http://ocr-service:8000"
+
+  EMBEDDING_SERVICE_URL: "http://embedding-service:8000"
+
+  # ============================================================
+  # AI
+  # ============================================================
+
+  AI_PROVIDER: "local"
+
+  AI_MODEL: "qwen3"
+
+  EMBEDDING_MODEL: "text-embedding"
+
+  RAG_TOP_K: "5"
+
+  RAG_SIMILARITY_THRESHOLD: "0.70"
+
+  # ============================================================
+  # File upload
+  # ============================================================
+
+  MAX_FILE_SIZE_MB: "50"
+
+  ALLOWED_FILE_TYPES: "pdf,png,jpg,jpeg,docx"
+
+  # ============================================================
+  # Observability
+  # ============================================================
+
+  MANAGEMENT_ENDPOINTS: "health,info,metrics,prometheus"
+
+  MANAGEMENT_HEALTH_PROBES: "true"

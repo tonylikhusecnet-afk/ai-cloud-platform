@@ -1,0 +1,158 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: document-service
+  namespace: ai-platform
+
+  labels:
+    app: document-service
+
+spec:
+
+  replicas: 2
+
+  strategy:
+
+    type: RollingUpdate
+
+    rollingUpdate:
+
+      maxUnavailable: 0
+
+      maxSurge: 1
+
+  selector:
+
+    matchLabels:
+      app: document-service
+
+  template:
+
+    metadata:
+
+      labels:
+        app: document-service
+
+    spec:
+
+      containers:
+
+        - name: document-service
+
+          image: ai-cloud-platform/document-service:latest
+
+          imagePullPolicy: IfNotPresent
+
+          ports:
+
+            - name: http
+
+              containerPort: 8080
+
+          envFrom:
+
+            - configMapRef:
+                name: ai-platform-config
+
+            - secretRef:
+                name: ai-platform-secret
+
+          env:
+
+            - name: SPRING_DATASOURCE_URL
+
+              value: "jdbc:postgresql://$(DB_HOST):$(DB_PORT)/$(DB_NAME)"
+
+            - name: SPRING_DATASOURCE_USERNAME
+
+              valueFrom:
+                secretKeyRef:
+                  name: ai-platform-secret
+                  key: DB_USERNAME
+
+            - name: SPRING_DATASOURCE_PASSWORD
+
+              valueFrom:
+                secretKeyRef:
+                  name: ai-platform-secret
+                  key: DB_PASSWORD
+
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+
+              valueFrom:
+                configMapKeyRef:
+                  name: ai-platform-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+
+            - name: SPRING_DATA_REDIS_HOST
+
+              valueFrom:
+                configMapKeyRef:
+                  name: ai-platform-config
+                  key: REDIS_HOST
+
+            - name: SPRING_DATA_REDIS_PORT
+
+              valueFrom:
+                configMapKeyRef:
+                  name: ai-platform-config
+                  key: REDIS_PORT
+
+          readinessProbe:
+
+            httpGet:
+
+              path: /actuator/health/readiness
+
+              port: 8080
+
+            initialDelaySeconds: 30
+
+            periodSeconds: 10
+
+          livenessProbe:
+
+            httpGet:
+
+              path: /actuator/health/liveness
+
+              port: 8080
+
+            initialDelaySeconds: 60
+
+            periodSeconds: 20
+
+          resources:
+
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+
+---
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: document-service
+  namespace: ai-platform
+
+spec:
+
+  type: ClusterIP
+
+  selector:
+    app: document-service
+
+  ports:
+
+    - name: http
+
+      port: 8080
+
+      targetPort: 8080
